@@ -1,0 +1,71 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <meta name="theme-color" content="#FF0000" />
+  <meta name="description" content="Extract and save YouTube video transcripts" />
+  <meta name="mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+  <meta name="apple-mobile-web-app-title" content="YT Transcript" />
+  <link rel="manifest" href="/manifest.json" />
+  <title>YT Transcript</title>
+  <link rel="stylesheet" href="/style.css" />
+</head>
+<body>
+  <div class="app">
+    <header class="header">
+      <div class="logo">
+        <svg width="32" height="32" viewBox="0 0 32 32" fill="none" xmlns="http://www.w3.org/2000/svg">
+          <rect width="32" height="32" rx="6" fill="#FF0000"/>
+          <text x="16" y="22" font-family="Arial, sans-serif" font-size="14" font-weight="bold" fill="white" text-anchor="middle">YT</text>
+        </svg>
+      </div>
+      <h1 class="header-title">YT Transcript</h1>
+    </header>
+
+    <main class="main">
+      <form id="url-form" class="form">
+        <label class="label" for="youtube-url">YouTube URL</label>
+        <div class="input-row">
+          <input
+            id="youtube-url"
+            class="input"
+            type="url"
+            placeholder="https://www.youtube.com/watch?v=..."
+            autocomplete="off"
+            autocorrect="off"
+            spellcheck="false"
+            required
+          />
+          <button class="btn btn-primary" type="submit" id="fetch-btn">
+            <span id="btn-label">Get Transcript</span>
+            <span id="btn-spinner" class="spinner hidden" aria-hidden="true"></span>
+          </button>
+        </div>
+      </form>
+
+      <div id="status" class="status hidden" role="alert"></div>
+
+      <section id="result" class="result hidden">
+        <div class="result-meta">
+          <h2 id="video-title" class="video-title"></h2>
+          <span id="lang-badge" class="lang-badge"></span>
+        </div>
+        <textarea id="transcript" class="transcript" readonly></textarea>
+        <div class="actions">
+          <button id="save-btn" class="btn btn-save">
+            Save as .txt
+          </button>
+          <button id="copy-btn" class="btn btn-copy">
+            Copy
+          </button>
+        </div>
+      </section>
+    </main>
+  </div>
+
+  <script src="/app.js"></script>
+</body>
+</html>
