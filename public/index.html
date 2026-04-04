@@ -14,6 +14,11 @@
   <link rel="stylesheet" href="/style.css" />
 </head>
 <body>
+  <!-- IMP-013: noscript fallback -->
+  <noscript>
+    <div class="noscript-msg">This app requires JavaScript to function.</div>
+  </noscript>
+
   <div class="app">
     <header class="header">
       <div class="logo">
@@ -53,14 +58,17 @@
           <h2 id="video-title" class="video-title"></h2>
           <span id="lang-badge" class="lang-badge"></span>
         </div>
+
+        <!-- IMP-007: language selector, shown only when >1 track available -->
+        <div id="lang-row" class="lang-row hidden">
+          <label class="label" for="lang-select">Language</label>
+          <select id="lang-select" class="input lang-select"></select>
+        </div>
+
         <textarea id="transcript" class="transcript" readonly></textarea>
         <div class="actions">
-          <button id="save-btn" class="btn btn-save">
-            Save as .txt
-          </button>
-          <button id="copy-btn" class="btn btn-copy">
-            Copy
-          </button>
+          <button id="save-btn" class="btn btn-save">Save as .txt</button>
+          <button id="copy-btn" class="btn btn-copy">Copy</button>
         </div>
       </section>
     </main>
