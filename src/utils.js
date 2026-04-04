@@ -2,14 +2,16 @@ export const CHROME_UA =
   'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36';
 
 /**
- * Returns CORS headers. Pass the resolved allowed origin (or '' to deny).
+ * Returns CORS headers. Pass the resolved allowed origin (or '' to omit ACAO).
+ * '' means: no cross-origin access granted (same-origin requests are unaffected).
  */
 export function corsHeaders(origin = '*') {
-  return {
-    'Access-Control-Allow-Origin': origin,
+  const headers = {
     'Access-Control-Allow-Methods': 'POST, OPTIONS',
     'Access-Control-Allow-Headers': 'Content-Type',
   };
+  if (origin) headers['Access-Control-Allow-Origin'] = origin;
+  return headers;
 }
 
 export function jsonResponse(data, status = 200, origin = '*') {
