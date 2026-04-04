@@ -2,7 +2,10 @@
   "name": "yt-transcript-pwa",
   "version": "1.0.0",
   "private": true,
+  "type": "module",
   "scripts": {
+    "generate-icons": "node scripts/generate-icons.js",
+    "predeploy": "node scripts/inject-version.js",
     "dev": "wrangler dev",
     "deploy": "wrangler deploy"
   },
