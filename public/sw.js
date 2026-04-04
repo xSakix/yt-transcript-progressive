@@ -1,9 +1,15 @@
-const CACHE_NAME = 'yt-transcript-v1';
+// IMP-008: CACHE_NAME is stamped with the git SHA by scripts/inject-version.js
+// before each `npm run deploy`. updateViaCache:'none' in app.js ensures the
+// browser re-fetches this file on every visit to pick up the new name.
+const CACHE_NAME = 'yt-transcript-eb98a40';
+
 const SHELL_FILES = [
   '/',
   '/app.js',
   '/style.css',
   '/manifest.json',
+  '/icons/icon-192.png',
+  '/icons/icon-512.png',
   '/icons/icon-192.svg',
   '/icons/icon-512.svg',
 ];
