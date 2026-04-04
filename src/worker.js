@@ -1,3 +1,6 @@
+const CHROME_UA =
+  'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36';
+
 export default {
   async fetch(request, env) {
     const url = new URL(request.url);
@@ -56,16 +59,58 @@ function extractVideoId(url) {
   return match ? match[1] : null;
 }
 
+// IMP-001: bracket-counting extractor — robust against YouTube key reordering
+function extractPlayerResponse(html) {
+  const marker = 'var ytInitialPlayerResponse = ';
+  const start = html.indexOf(marker);
+  if (start === -1) return null;
+
+  let depth = 0, inStr = false, escape = false;
+  const from = start + marker.length;
+
+  for (let i = from; i < html.length; i++) {
+    const ch = html[i];
+    if (escape)               { escape = false; continue; }
+    if (ch === '\\' && inStr) { escape = true;  continue; }
+    if (ch === '"')           { inStr = !inStr;  continue; }
+    if (inStr)                continue;
+    if (ch === '{')           depth++;
+    if (ch === '}' && --depth === 0) {
+      try { return JSON.parse(html.slice(from, i + 1)); }
+      catch { return null; }
+    }
+  }
+  return null;
+}
+
+// IMP-002: fetch a live CONSENT/SOCS cookie instead of using a hardcoded 2021 value
+async function fetchConsentCookie() {
+  try {
+    const res = await fetch('https://www.youtube.com/', {
+      headers: { 'User-Agent': CHROME_UA },
+      redirect: 'follow',
+    });
+    const raw = res.headers.get('set-cookie') || '';
+    const socs = raw.match(/SOCS=([^;,\s]+)/);
+    if (socs) return `SOCS=${socs[1]}`;
+    const consent = raw.match(/CONSENT=([^;,\s]+)/);
+    if (consent) return `CONSENT=${consent[1]}`;
+  } catch { /* fall through to safe default */ }
+  return 'CONSENT=YES+1';
+}
+
 async function fetchTranscript(videoId) {
+  const cookie = await fetchConsentCookie();
+
+  // IMP-002: &gl=US requests the US locale, reducing GDPR consent-gate exposure
   const pageResponse = await fetch(
-    `https://www.youtube.com/watch?v=${videoId}&hl=en`,
+    `https://www.youtube.com/watch?v=${videoId}&hl=en&gl=US`,
     {
       headers: {
-        'User-Agent':
-          'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36',
+        'User-Agent': CHROME_UA,
         'Accept-Language': 'en-US,en;q=0.9',
         Accept: 'text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8',
-        Cookie: 'CONSENT=YES+cb.20210328-17-p0.en+FX+119; YSC=placeholder; VISITOR_INFO1_LIVE=placeholder',
+        Cookie: cookie,
       },
     }
   );
@@ -76,26 +121,17 @@ async function fetchTranscript(videoId) {
 
   const html = await pageResponse.text();
 
-  // Extract video title
   const titleMatch = html.match(/<title>(.+?) - YouTube<\/title>/);
   const title = titleMatch ? titleMatch[1] : videoId;
 
-  // Extract captions data using the same approach as youtube-transcript package
-  const captionSplit = html.split('"captions":');
-  if (captionSplit.length < 2) {
+  // IMP-001: structured JSON parse instead of brittle string-split
+  const playerResponse = extractPlayerResponse(html);
+  if (!playerResponse) {
     throw new Error('No transcript available for this video');
   }
 
-  let captionsJson;
-  try {
-    const rawJson = captionSplit[1].split(',"videoDetails"')[0];
-    captionsJson = JSON.parse(rawJson);
-  } catch {
-    throw new Error('Failed to parse transcript data from YouTube page');
-  }
-
   const captionTracks =
-    captionsJson?.playerCaptionsTracklistRenderer?.captionTracks;
+    playerResponse?.captions?.playerCaptionsTracklistRenderer?.captionTracks;
   if (!captionTracks || captionTracks.length === 0) {
     throw new Error('No transcript available for this video');
   }
