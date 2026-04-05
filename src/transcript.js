@@ -8,8 +8,6 @@ export function extractVideoId(url) {
 
 /**
  * IMP-001: bracket-counting extractor — robust against YouTube key reordering.
- * Locates `var ytInitialPlayerResponse = {...}` and extracts the JSON object
- * by tracking brace/string depth rather than splitting on neighbour key names.
  */
 function extractPlayerResponse(html) {
   const marker = 'var ytInitialPlayerResponse = ';
@@ -34,35 +32,62 @@ function extractPlayerResponse(html) {
   return null;
 }
 
-/**
- * IMP-002: fetch a live CONSENT/SOCS cookie from youtube.com instead of
- * using a hardcoded value from 2021.
- */
+// ---------------------------------------------------------------------------
+// SEC-D3: in-memory consent cookie cache (1-hour TTL).
+// Worker isolates are recycled periodically so this is best-effort;
+// a cold isolate simply re-fetches the cookie on the first request.
+// ---------------------------------------------------------------------------
+const CONSENT_TTL_MS = 60 * 60 * 1000; // 1 hour
+let _consentCache = { value: /** @type {string|null} */ (null), fetchedAt: 0 };
+
 async function fetchConsentCookie() {
+  if (_consentCache.value && (Date.now() - _consentCache.fetchedAt) < CONSENT_TTL_MS) {
+    return _consentCache.value;
+  }
+
+  let cookie = 'CONSENT=YES+1';
   try {
     const res = await fetch('https://www.youtube.com/', {
       headers: { 'User-Agent': CHROME_UA },
       redirect: 'follow',
     });
     const raw = res.headers.get('set-cookie') || '';
-    const socs = raw.match(/SOCS=([^;,\s]+)/);
-    if (socs) return `SOCS=${socs[1]}`;
+    const socs    = raw.match(/SOCS=([^;,\s]+)/);
     const consent = raw.match(/CONSENT=([^;,\s]+)/);
-    if (consent) return `CONSENT=${consent[1]}`;
-  } catch { /* fall through */ }
-  return 'CONSENT=YES+1';
+    if (socs)    cookie = `SOCS=${socs[1]}`;
+    else if (consent) cookie = `CONSENT=${consent[1]}`;
+  } catch { /* fall through to safe default */ }
+
+  _consentCache = { value: cookie, fetchedAt: Date.now() };
+  return cookie;
+}
+
+// ---------------------------------------------------------------------------
+// SEC-T1: allowed domains for caption file fetches (SSRF mitigation).
+// track.baseUrl originates from YouTube's embedded JSON; validate it before
+// making an outbound request.
+// ---------------------------------------------------------------------------
+const ALLOWED_CAPTION_HOSTS = ['youtube.com', 'googlevideo.com', 'ytimg.com'];
+
+function validateCaptionUrl(baseUrl) {
+  let parsed;
+  try { parsed = new URL(`${baseUrl}&fmt=json3`); }
+  catch { return null; }
+
+  const hostOk = ALLOWED_CAPTION_HOSTS.some(
+    (h) => parsed.hostname === h || parsed.hostname.endsWith(`.${h}`)
+  );
+  return (parsed.protocol === 'https:' && hostOk) ? parsed.toString() : null;
 }
 
 /**
- * Core YouTube fetch. Separated from the caching wrapper so each concern
- * is independently testable.
- * @param {string} videoId
+ * Core YouTube fetch.
+ * @param {string}      videoId
  * @param {string|null} lang  - BCP-47 language code requested by the user
  */
 async function fetchTranscriptFromYouTube(videoId, lang) {
   const cookie = await fetchConsentCookie();
 
-  // &gl=US requests US locale, reducing GDPR consent-gate exposure (IMP-002)
   const pageResponse = await fetch(
     `https://www.youtube.com/watch?v=${videoId}&hl=en&gl=US`,
     {
@@ -95,14 +120,18 @@ async function fetchTranscriptFromYouTube(videoId, lang) {
     throw new Error('No transcript available for this video');
   }
 
-  // IMP-007: honour explicit language request; fall back to en then first available
   const track =
     (lang && captionTracks.find((t) => t.languageCode === lang)) ||
     captionTracks.find((t) => t.languageCode === 'en') ||
     captionTracks.find((t) => t.languageCode?.startsWith('en')) ||
     captionTracks[0];
 
-  const captionUrl = `${track.baseUrl}&fmt=json3`;
+  // SEC-T1: validate caption URL domain before fetching
+  const captionUrl = validateCaptionUrl(track.baseUrl);
+  if (!captionUrl) {
+    throw new Error('No transcript available for this video');
+  }
+
   const captionResponse = await fetch(captionUrl);
   if (!captionResponse.ok) {
     throw new Error('Failed to fetch transcript content');
@@ -121,7 +150,6 @@ async function fetchTranscriptFromYouTube(videoId, lang) {
     throw new Error('Transcript is empty');
   }
 
-  // IMP-007: include available languages so the client can offer a selector
   const availableLanguages = captionTracks.map((t) => ({
     code: t.languageCode,
     name: t.name?.simpleText || t.languageCode,
@@ -131,16 +159,12 @@ async function fetchTranscriptFromYouTube(videoId, lang) {
 }
 
 /**
- * Public API. Wraps fetchTranscriptFromYouTube with optional KV caching (IMP-006).
+ * Public API — wraps fetchTranscriptFromYouTube with optional KV caching.
  * Caching is a no-op when env.TRANSCRIPT_CACHE is not bound.
- * @param {string} videoId
- * @param {string|null} lang
- * @param {object|null} env  - Cloudflare Worker env bindings
  */
 export async function fetchTranscript(videoId, lang, env) {
   const cacheKey = lang ? `${videoId}:${lang}` : videoId;
 
-  // IMP-006: read from KV cache when available
   if (env?.TRANSCRIPT_CACHE) {
     try {
       const cached = await env.TRANSCRIPT_CACHE.get(cacheKey, 'json');
@@ -150,13 +174,12 @@ export async function fetchTranscript(videoId, lang, env) {
 
   const result = await fetchTranscriptFromYouTube(videoId, lang);
 
-  // IMP-006: write to KV cache with 24-hour TTL
   if (env?.TRANSCRIPT_CACHE) {
     try {
       await env.TRANSCRIPT_CACHE.put(cacheKey, JSON.stringify(result), {
         expirationTtl: 86400,
       });
-    } catch { /* non-fatal cache write failure */ }
+    } catch { /* non-fatal */ }
   }
 
   return result;

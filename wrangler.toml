@@ -6,29 +6,50 @@ compatibility_date = "2024-09-23"
 directory = "./public"
 binding   = "ASSETS"
 
-# IMP-004: set this to your deployed workers.dev URL after first deploy
+# ---------------------------------------------------------------------------
+# SEC-E3 — SECRETS WARNING
+# [vars] values are committed to git in plain text.
+# NEVER put API keys, tokens, or passwords here.
+# For secrets use:  wrangler secret put SECRET_NAME
+# Secrets are stored encrypted by Cloudflare and injected at runtime
+# without appearing in this file or git history.
+# ---------------------------------------------------------------------------
+
+# IMP-004: set this to your deployed workers.dev URL after first deploy.
 # e.g. ALLOWED_ORIGIN = "https://yt-transcript-pwa.YOUR_ACCOUNT.workers.dev"
 [vars]
 ALLOWED_ORIGIN = ""
 
-# IMP-006: transcript cache (24 h TTL).
-# To enable, run:
-#   wrangler kv:namespace create TRANSCRIPT_CACHE
-#   wrangler kv:namespace create TRANSCRIPT_CACHE --preview
-# then fill in the IDs below and uncomment the block.
+# ---------------------------------------------------------------------------
+# SEC-D1 — RATE LIMITING  (currently inactive — action required)
 #
-# [[kv_namespaces]]
-# binding    = "TRANSCRIPT_CACHE"
-# id         = ""
-# preview_id = ""
-
-# IMP-005: rate-limiting counter store.
-# To enable, run:
+# Option A (RECOMMENDED): Create a Cloudflare WAF Rate Limiting rule in the
+# dashboard — enforced atomically at the edge before the Worker runs,
+# with no TOCTOU race condition (see SEC-T4).
+#   Path: /api/transcript | Method: POST | Threshold: 20 req/min per IP
+#   Action: Block (returns 429)
+#
+# Option B: Uncomment the kv_namespaces block below and run:
 #   wrangler kv:namespace create RATE_KV
 #   wrangler kv:namespace create RATE_KV --preview
-# then fill in the IDs below and uncomment the block.
+# then fill in the IDs.  Note: KV counter is eventually consistent
+# and susceptible to a TOCTOU race under high concurrency (SEC-T4).
+# ---------------------------------------------------------------------------
 #
 # [[kv_namespaces]]
 # binding    = "RATE_KV"
+# id         = ""
+# preview_id = ""
+
+# ---------------------------------------------------------------------------
+# IMP-006 — TRANSCRIPT CACHE  (currently inactive — action required)
+# To enable 24-hour transcript caching, run:
+#   wrangler kv:namespace create TRANSCRIPT_CACHE
+#   wrangler kv:namespace create TRANSCRIPT_CACHE --preview
+# then fill in the IDs and uncomment the block below.
+# ---------------------------------------------------------------------------
+#
+# [[kv_namespaces]]
+# binding    = "TRANSCRIPT_CACHE"
 # id         = ""
 # preview_id = ""
