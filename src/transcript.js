@@ -8,8 +8,9 @@ export function extractVideoId(url) {
 
 /**
  * IMP-001: bracket-counting extractor — robust against YouTube key reordering.
+ * Exported for unit testing.
  */
-function extractPlayerResponse(html) {
+export function extractPlayerResponse(html) {
   const marker = 'var ytInitialPlayerResponse = ';
   const start = html.indexOf(marker);
   if (start === -1) return null;
@@ -40,6 +41,9 @@ function extractPlayerResponse(html) {
 const CONSENT_TTL_MS = 60 * 60 * 1000; // 1 hour
 let _consentCache = { value: /** @type {string|null} */ (null), fetchedAt: 0 };
 
+/** Reset the consent cache. Exported for test isolation only. */
+export function _resetConsentCache() { _consentCache = { value: null, fetchedAt: 0 }; }
+
 async function fetchConsentCookie() {
   if (_consentCache.value && (Date.now() - _consentCache.fetchedAt) < CONSENT_TTL_MS) {
     return _consentCache.value;
@@ -69,7 +73,8 @@ async function fetchConsentCookie() {
 // ---------------------------------------------------------------------------
 const ALLOWED_CAPTION_HOSTS = ['youtube.com', 'googlevideo.com', 'ytimg.com'];
 
-function validateCaptionUrl(baseUrl) {
+/** Exported for unit testing. */
+export function validateCaptionUrl(baseUrl) {
   let parsed;
   try { parsed = new URL(`${baseUrl}&fmt=json3`); }
   catch { return null; }
